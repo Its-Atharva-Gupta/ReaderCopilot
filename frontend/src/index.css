@@ -1,0 +1,80 @@
+@import url(https://fonts.googleapis.com/css?family=Anonymous+Pro);
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #f8fafc;
+  background:
+    radial-gradient(circle at top left, rgba(37, 99, 235, 0.18), transparent 24%),
+    radial-gradient(circle at bottom right, rgba(15, 23, 42, 0.3), transparent 22%),
+    #030712;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(37, 99, 235, 0.18), transparent 24%),
+    radial-gradient(circle at bottom right, rgba(15, 23, 42, 0.3), transparent 22%),
+    #030712;
+  color: #f8fafc;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+}
+
+.landing-typewriter {
+  font-family: "Anonymous Pro", monospace;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.landing-typewriter-line {
+  width: 19ch;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  border-right: 2px solid rgba(31, 26, 23, 0.9);
+}
+
+.anim-typewriter {
+  animation:
+    landing-typewriter 3s steps(19) 0.7s 1 normal both,
+    landing-blink-text-cursor 500ms steps(19) infinite normal;
+}
+
+@keyframes landing-typewriter {
+  from {
+    width: 0;
+  }
+
+  to {
+    width: 19ch;
+  }
+}
+
+@keyframes landing-blink-text-cursor {
+  from {
+    border-right-color: rgba(31, 26, 23, 0.9);
+  }
+
+  to {
+    border-right-color: transparent;
+  }
+}

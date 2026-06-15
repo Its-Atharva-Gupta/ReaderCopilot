@@ -1,327 +1,241 @@
-# SiteGPT Reader
+# StudyNest
 
-SiteGPT Reader is a single-page React application for reading school textbooks and asking page-grounded questions alongside the document. The interface keeps the PDF on the left and the AI chat on the right so the student can read, select passages, save highlights, and ask follow-up questions without losing context.
+StudyNest is a school-focused study platform with a Django API and a Vite + React client. Students sign in with Firebase, complete invite-only registration in Django, browse notes by class/subject/chapter, upload handwritten note images, discuss notes with votes and threaded comments, open bundled textbooks in a reader, and use an OpenRouter-backed copilot while reading.
 
-This project is intentionally simple. It uses no backend, no database, no authentication, and no persistent storage. The OpenRouter API is called directly from the browser, and the assistant is constrained to the currently visible page context.
+## Current Stack
 
-## Overview
-
-The app is designed as a lightweight study co-pilot for preloaded PDF books. A student opens a subject, navigates the PDF, selects text, optionally saves highlights, and then chats with an AI assistant that receives:
-
-- the current page number
-- total page count
-- extracted text from the active page
-- a JPEG snapshot of the rendered page
-- the current text selection
-- any saved highlights
-
-The assistant is prompted to answer only from that context. If the relevant answer is not available on the page, it is instructed to say so rather than hallucinate.
-
-## Current Product State
-
-The repository currently includes:
-
-- a styled landing screen that lets the user choose a Class 8 NCERT book
-- a two-pane reader workspace with the PDF viewer and chat side by side
-- six bundled Class 8 textbook PDFs under `public/books/class8-full/`
-- a page-aware and selection-aware chat flow powered by OpenRouter
-- highlight capture stored in client state for the current session
-
-The current implementation goes beyond the original scaffold in `AGENTS.md` by providing a more polished interface and a curated textbook set for immediate use.
-
-## Key Features
-
-- Page-grounded AI answers
-  The assistant receives the exact page text and page image for the page currently in view.
-
-- Selection-aware follow-up
-  Text selected in the PDF is reflected in the UI and included in the model context.
-
-- Saved highlights
-  Selected passages can be saved as highlights and sent along with future questions.
-
-- Multi-book reading flow
-  Students can switch among bundled Class 8 books from the landing screen or inside the reader.
-
-- No backend required
-  The app runs entirely in the browser with Vite, React, Zustand, Tailwind CSS, and `react-pdf`.
-
-## Tech Stack
-
-| Concern | Choice |
+| Concern | Current choice |
 | --- | --- |
-| Framework | Vite + React 18 |
-| Language | TypeScript |
-| Styling | Tailwind CSS |
-| PDF rendering | `react-pdf` |
-| State management | `zustand` |
-| AI provider | OpenRouter |
-| Runtime model flow | Browser-side `fetch` calls to OpenRouter |
+| Frontend | Vite 5 + React 18 + TypeScript + Tailwind |
+| Backend | Django 4.2 + Django REST Framework |
+| Database | PostgreSQL for the intended local workflow |
+| Local fallback DB | SQLite if Postgres env is not configured |
+| Auth | Firebase Auth in the client, Firebase ID token verification in Django |
+| Client state | Zustand |
+| Note image storage | Django local media storage in development |
+| Note PDF generation | Pillow image-to-PDF + ReportLab text export |
+| OCR | OpenRouter vision call from the backend |
+| Teacher verification heuristic | OpenCV red-pen detection |
+| Charts | Recharts |
 
-## How It Works
-
-### 1. Book selection
-
-The app starts on a landing page. The user chooses a preloaded book from the bundled Class 8 set and opens the reader workspace.
-
-### 2. PDF rendering
-
-`react-pdf` renders the selected PDF page. The app also:
-
-- tracks the active page number
-- extracts page text from the PDF text layer
-- captures the rendered canvas as a base64 JPEG
-
-### 3. Context capture
-
-Zustand stores the reading context in one place:
-
-- `currentPage`
-- `totalPages`
-- `pageText`
-- `pageImageBase64`
-- `selectedText`
-- `highlights`
-- `messages`
-- `isLoading`
-
-### 4. Prompt assembly
-
-When the student sends a chat message, the app builds a strict system prompt that includes:
-
-- current page metadata
-- current selection, if any
-- saved highlights, if any
-- extracted page text
-
-The final user message may also include the page image as a multimodal input when available.
-
-### 5. Model fallback
-
-The app tries a small sequence of OpenRouter free models and returns the first successful reply:
-
-- `google/gemma-4-26b-a4b-it:free`
-- `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`
-- `google/gemma-2-9b-it:free`
-
-If all models fail, the app surfaces an error in chat.
-
-## Architecture
-
-### Frontend flow
-
-- `src/App.tsx`
-  Controls the landing experience, reader layout, selected class, selected book, and state resets when switching books.
-
-- `src/components/BookSelector.tsx`
-  Displays the active subject selector and a back button to return to the landing screen.
-
-- `src/components/PDFViewer.tsx`
-  Renders the PDF, handles page navigation, extracts text, captures the canvas image, and watches for text selection.
-
-- `src/components/ContextBadge.tsx`
-  Shows the active page, current text selection, and highlight count.
-
-- `src/components/ChatPanel.tsx`
-  Renders the conversation UI, sends messages, shows loading states, and exposes the save-highlight action.
-
-- `src/store/useReaderStore.ts`
-  Central Zustand store for reading context and chat session state.
-
-- `src/lib/openrouter.ts`
-  Builds the model prompt and sends requests directly to OpenRouter.
-
-### Content source
-
-Books are configured in `src/config/books.ts` and served from `public/books/class8-full/`.
-
-### Styling
-
-Tailwind handles layout and component styling. A small amount of global styling and animation lives in `src/index.css`, including the landing page typewriter effect and font choices.
-
-## Repository Structure
+## Repo Layout
 
 ```text
 .
-├── public/
-│   └── books/
-│       └── class8-full/
-├── src/
-│   ├── components/
-│   │   ├── BookSelector.tsx
-│   │   ├── ChatPanel.tsx
-│   │   ├── ContextBadge.tsx
-│   │   └── PDFViewer.tsx
-│   ├── config/
-│   │   └── books.ts
-│   ├── lib/
-│   │   └── openrouter.ts
-│   ├── store/
-│   │   └── useReaderStore.ts
-│   ├── types/
-│   │   └── index.ts
-│   ├── App.tsx
-│   ├── index.css
-│   └── main.tsx
-├── AGENTS.md
-├── package.json
-├── tailwind.config.js
-└── vite.config.ts
+├── backend/          Django project, API apps, media, local venv
+├── frontend/         React app, reader UI, dashboard, upload flow
+├── boot-dev.sh       Local Postgres + backend + frontend orchestrator
+├── AGENTS.md         Repo-specific working guidance
+└── README.md
 ```
 
-## Local Development
+## What The Codebase Currently Does
 
-### Prerequisites
+- Firebase login plus Django registration gated by invite codes
+- `AppUser` records mapped from Firebase users
+- Notes organized by class, subject, and chapter
+- Multi-image note uploads through Django `/api/notes/upload/`
+- Automatic note PDF generation from uploaded note images
+- OCR transcription for note images through OpenRouter
+- Teacher-verification heuristic using red-pen detection
+- Chapter locking once a teacher-verified note exists for that chapter
+- Likes/dislikes with toggle and switch behavior
+- Nested threaded comments with edit/delete and `@mention` support
+- Leaderboard rankings for top uploaders and top liked contributors
+- Analytics dashboard backed by note views, copilot queries, content coverage, and engagement metrics
+- Textbook/document reader with bundled Class 8 books plus ad hoc uploaded PDFs, images, and text files
+- Reader copilot that answers from current page context
 
-- Node.js 18 or newer recommended
-- npm
-- an OpenRouter API key
+## Active Frontend Routes
 
-### Installation
+- `/login`
+- `/register`
+- `/`
+- `/books`
+- `/books/:bookId`
+- `/feed`
+- `/handwritten-notes`
+- `/forum`
+- `/notes/:id`
+- `/upload`
+- `/leaderboard`
+- `/dashboard`
 
-```bash
-npm install
-```
+All routes except `/login` and `/register` are protected by Firebase auth plus successful Django registration.
 
-### Environment variables
+## Active API Surface
 
-Create a `.env` file in the project root:
+### Users
+
+- `POST /api/users/register/`
+- `GET /api/users/me/`
+- `GET /api/users/mentionable/?q=...`
+
+### Notes
+
+- `GET /api/notes/taxonomy/`
+- `POST /api/notes/upload/`
+- `POST /api/notes/copilot-query/`
+- `GET /api/notes/`
+- `POST /api/notes/`
+- `GET /api/notes/<id>/`
+- `POST /api/notes/<id>/ocr/`
+- `POST /api/notes/<id>/pdf/`
+
+### Social
+
+- `POST /api/social/notes/<id>/vote/`
+- `GET /api/social/notes/<id>/comments/`
+- `POST /api/social/notes/<id>/comments/`
+- `POST /api/social/notes/<note_id>/comments/<comment_id>/replies/`
+- `PATCH /api/social/comments/<comment_id>/`
+- `DELETE /api/social/comments/<comment_id>/`
+
+### Analytics
+
+- `GET /api/leaderboard/`
+- `GET /api/analytics/dashboard/?months=6`
+
+## Local Environment
+
+### `backend/.env`
+
+Typical values:
 
 ```env
-VITE_OPENROUTER_API_KEY=your_openrouter_api_key_here
+DJANGO_SECRET_KEY=dev-only-secret-key
+DJANGO_DEBUG=True
+DATABASE_URL=postgresql://atharva@127.0.0.1:5433/studynest
+FIREBASE_PROJECT_ID=your_firebase_project_id
+ENABLE_RED_PEN_CHECK=False
 ```
 
-The app reads the key using `import.meta.env.VITE_OPENROUTER_API_KEY`.
+Notes:
 
-### Start the development server
+- `DATABASE_URL` is the main setting used by `backend/backend/settings.py`.
+- If neither `DATABASE_URL` nor `DB_*` vars are set, Django falls back to `backend/db.sqlite3`.
+- Firebase token verification depends on `FIREBASE_PROJECT_ID`.
+
+### `frontend/.env`
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+VITE_OPENROUTER_API_KEY=
+```
+
+Notes:
+
+- `VITE_API_BASE_URL` should point at the Django server.
+- The reader copilot uses `VITE_OPENROUTER_API_KEY`.
+- Backend OCR also looks for an OpenRouter key and can read it from backend env, frontend env, or a root `.env`.
+
+## Running Locally
+
+### Recommended
 
 ```bash
-npm run dev
+./boot-dev.sh
 ```
 
-By default, Vite serves the app at:
+This script:
 
-```text
-http://localhost:5173
-```
+- stops previous backend, frontend, and repo-local Postgres processes
+- initializes `.postgres-data/` if needed
+- starts PostgreSQL 16 on `127.0.0.1:5433`
+- creates the `studynest` database if missing
+- runs Django migrations
+- runs `python manage.py seed_taxonomy`
+- starts Django on `127.0.0.1:8000`
+- starts Vite on `127.0.0.1:5173`
+- writes logs to `.run/`
 
-### Production build
+### Manual startup
+
+Backend:
 
 ```bash
-npm run build
+cd backend
+venv/bin/python manage.py migrate
+venv/bin/python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-### Preview the production build
+Frontend:
 
 ```bash
-npm run preview
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-## Usage
+## Seed Data And Utility Commands
 
-1. Launch the app.
-2. Click `Open Reader` from the landing page.
-3. Choose a subject from the bundled Class 8 books.
-4. Navigate the PDF with `Prev` and `Next`.
-5. Select text directly inside the PDF page.
-6. Save important passages as highlights if needed.
-7. Ask a question in the chat panel.
-8. Review the answer, which should stay grounded in the current page context.
+Create starter taxonomy:
 
-## Included Books
+```bash
+cd backend
+venv/bin/python manage.py seed_taxonomy
+```
 
-The repository currently points to these books in `src/config/books.ts`:
+Backfill missing PDFs for older notes:
 
-- Class 8 English - Poorvi
-- Class 8 Hindi - Malhar
-- Class 8 Science - Curiosity
-- Class 8 Social Science - Exploring Society Part 1
-- Class 8 Maths - Ganita Prakash Part 1
-- Class 8 Maths - Ganita Prakash Part 2
+```bash
+cd backend
+venv/bin/python manage.py backfill_note_pdfs
+```
 
-If you want to change or expand the library, add PDFs under `public/books/` and update `src/config/books.ts`.
+Create an invite code manually:
 
-## Prompting and Grounding Strategy
+```bash
+cd backend
+venv/bin/python manage.py shell -c "from users.models import InviteCode; InviteCode.objects.get_or_create(code='ALPHA123')"
+```
 
-The assistant is given a system instruction with strict rules:
+## Important Implementation Notes
 
-- answer only from the current page context
-- avoid outside knowledge
-- say "I can't find that on this page." when the answer is missing
-- cite where the answer came from on the page
-- keep responses concise and student-friendly
+- The active handwritten-note upload path uses Django local media storage, not Firebase Storage.
+- A Firebase Storage helper still exists in `frontend/src/lib/firebase.ts`, but the implemented upload page uses `frontend/src/lib/api.ts` and `/api/notes/upload/`.
+- `GET /api/notes/<id>/` records a note view for analytics.
+- `POST /api/notes/copilot-query/` records reader copilot usage.
+- Dashboard access is authenticated, but the current backend code does not restrict it to staff users.
+- In Django `DEBUG`, Firebase verification has a development fallback that decodes an unverified token payload if normal verification is unavailable. Do not rely on that behavior in production.
 
-This project uses a pragmatic grounding strategy rather than retrieval or embeddings. The model receives page text and page imagery directly from the active page, which is enough for a focused MVP study workflow.
+## Testing Priorities
 
-## State Management
+The existing backend tests cover:
 
-The app uses a single Zustand store for session-level client state. This keeps the implementation small and easy to reason about.
+- invite-code registration
+- authenticated `/me`
+- mentionable users search
+- note list/create behavior
+- teacher-verified chapter lock behavior
+- OCR and local media upload responses
+- vote toggling
+- nested comments, edits, deletes, and mentions
+- leaderboard responses
+- note-view and copilot analytics recording
+- analytics dashboard response shape
 
-State is reset when:
+Run them with:
 
-- the user switches books
-- the user re-enters the reader from the landing screen
+```bash
+cd backend
+venv/bin/python manage.py test
+```
 
-State is not persisted across refreshes or sessions.
+## Cleanup Notes
 
-## Design Notes
+Keep generated and runtime artifacts out of version control:
 
-The UI aims for a calm reading atmosphere rather than a generic dashboard. The current implementation includes:
-
-- warm paper-like backgrounds
-- serif display typography for titles
-- a monospace animated hero headline
-- rounded card surfaces and soft shadows
-
-This creates a distinct reader-first visual identity while keeping the product simple.
-
-## Security and Privacy Considerations
-
-This project is intentionally backend-free, which keeps setup simple but introduces important tradeoffs:
-
-- the OpenRouter API key is exposed to the browser environment
-- users with access to the running app can inspect client-side network requests
-- the application has no server-side protection or usage controls
-
-For a personal prototype or internal demo, this may be acceptable. For public deployment, you should strongly consider moving model requests behind a backend proxy.
-
-## Limitations
-
-- No backend, auth, or user accounts
-- No persistent storage for chats or highlights
-- No PDF upload flow
-- No streaming model responses
-- No retrieval, embeddings, or cross-document search
-- Answers are intentionally constrained to the current page, not the whole book
-- Model quality and availability depend on OpenRouter free-tier behavior
-- PDF width is currently derived from `window.innerWidth` during render and is not fully responsive to container resizes
-
-## Verification Checklist
-
-Use the following checklist when validating the app locally:
-
-- `npm run dev` starts successfully
-- the landing page opens and allows subject selection
-- the reader opens with the selected PDF
-- `Prev` and `Next` change the page
-- selecting text updates the context badge
-- saving a highlight increases the highlight count
-- chat messages send successfully
-- AI responses stay grounded in the visible page context
-- switching books resets page state, highlights, and chat history
-
-## Future Improvements
-
-If this project evolves beyond MVP scope, sensible next steps could include:
-
-- secure server-side proxying for model requests
-- per-page citation formatting improvements
-- better mobile adaptation for the split-pane layout
-- searchable table of contents or chapter navigation
-- session persistence for highlights and conversation history
-- book-level or chapter-level context modes in addition to page-only mode
-- loading and error states for PDF failures
-
-## License
-
-No license file is currently included in this repository. Add one before public distribution if needed.
+- `.run/`
+- `.postgres-data/`
+- `backend/media/`
+- `backend/db.sqlite3`
+- `__pycache__/`
+- frontend build output
+- `*.tsbuildinfo`

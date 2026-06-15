@@ -23,3 +23,13 @@ public/books/class8/
 
 .agents/
 .codex/
+.run/
+.postgres-data/
+backend/media/
+backend/venv/
+backend/db.sqlite3
+backend/__pycache__/
+**/__pycache__/
+
+# Local Netlify folder
+.netlify
