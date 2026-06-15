@@ -2,7 +2,12 @@
 
 set -euo pipefail
 
-BACKEND_DIR="${BACKEND_DIR:-./backend}"
+TARGET_USER="${SUDO_USER:-$USER}"
+TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
+GITHUB_REPO_URL="${GITHUB_REPO_URL:-https://github.com/Its-Atharva-Gupta/ReaderCopilot.git}"
+CLONE_PARENT_DIR="${CLONE_PARENT_DIR:-$TARGET_HOME}"
+REPO_DIR="${REPO_DIR:-$CLONE_PARENT_DIR/ReaderCopilot}"
+BACKEND_DIR="${BACKEND_DIR:-$REPO_DIR/backend}"
 BACKEND_PORT="${BACKEND_PORT:-5000}"
 START_CMD="${START_CMD:-npm start}"
 PM2_PROCESS_NAME="${PM2_PROCESS_NAME:-backend}"
@@ -18,8 +23,6 @@ RED='\033[0;31m'
 BLUE='\033[0;34m'
 NC='\033[0m'
 
-TARGET_USER="${SUDO_USER:-$USER}"
-TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 PM2_STARTUP_OUTPUT=""
 PUBLIC_TUNNEL_URL="https://${TUNNEL_HOSTNAME}"
 RESOLVED_START_CMD="$START_CMD"
@@ -149,6 +152,29 @@ install_cloudflared() {
   chmod +x "$temp_file"
   run_as_root "mv '$temp_file' /usr/local/bin/cloudflared"
   log_success "cloudflared installed at /usr/local/bin/cloudflared"
+}
+
+clone_or_update_repo() {
+  log_info "Cloning or updating application repository..."
+
+  run_as_target_user "mkdir -p '$CLONE_PARENT_DIR'"
+
+  if [[ -d "$REPO_DIR/.git" ]]; then
+    log_success "Repository already exists at $REPO_DIR"
+    run_as_target_user "cd '$REPO_DIR' && git fetch --all --prune"
+    run_as_target_user "cd '$REPO_DIR' && git pull --ff-only"
+    log_success "Repository updated."
+    return
+  fi
+
+  if [[ -d "$REPO_DIR" ]]; then
+    log_error "Target repo directory exists but is not a Git repository: $REPO_DIR"
+    log_error "Move or remove it, then re-run the script."
+    exit 1
+  fi
+
+  run_as_target_user "git clone '$GITHUB_REPO_URL' '$REPO_DIR'"
+  log_success "Repository cloned to $REPO_DIR"
 }
 
 enter_backend_dir() {
@@ -442,6 +468,7 @@ main() {
   ensure_nvm_and_node
   install_pm2
   install_cloudflared
+  clone_or_update_repo
   enter_backend_dir
   install_backend_dependencies
   ensure_env_file

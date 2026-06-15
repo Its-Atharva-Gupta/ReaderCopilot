@@ -6,9 +6,14 @@ from decouple import Config, RepositoryEnv
 BASE_DIR = Path(__file__).resolve().parent.parent
 config = Config(RepositoryEnv(BASE_DIR / ".env"))
 
+
+def parse_csv_env(name: str, default: str = "") -> list[str]:
+    raw_value = config(name, default=default)
+    return [item.strip() for item in raw_value.split(",") if item.strip()]
+
 SECRET_KEY = config("DJANGO_SECRET_KEY", default="dev-only-secret-key")
 DEBUG = str(config("DJANGO_DEBUG", default="True")).strip().lower() in {"1", "true", "yes", "on"}
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_HOSTS = parse_csv_env("DJANGO_ALLOWED_HOSTS", default="localhost,127.0.0.1")
 
 
 def build_database_config():
@@ -123,10 +128,10 @@ USE_I18N = True
 
 USE_TZ = True
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+CORS_ALLOWED_ORIGINS = parse_csv_env(
+    "CORS_ALLOWED_ORIGINS",
+    default="http://localhost:5173,http://127.0.0.1:5173,https://the-study-nest.netlify.app",
+)
 CORS_ALLOW_CREDENTIALS = True
 
 REST_FRAMEWORK = {
