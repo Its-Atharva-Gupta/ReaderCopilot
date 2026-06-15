@@ -22,7 +22,6 @@ def serve_media_with_cors(request, path, **kwargs):
     return response
 
 
-if settings.DEBUG:
-    urlpatterns += [
-        re_path(r"^media/(?P<path>.*)$", serve_media_with_cors),
-    ]
+urlpatterns += [
+    re_path(r"^media/(?P<path>.*)$", serve_media_with_cors),
+]
