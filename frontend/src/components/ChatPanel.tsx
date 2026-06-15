@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { sendMessage } from "../lib/openrouter";
 import { useReaderStore } from "../store/useReaderStore";
 
 interface ChatPanelProps {
@@ -61,8 +60,8 @@ export default function ChatPanel({ currentSubjectId, currentChapterId }: ChatPa
 
     try {
       void api.recordCopilotQuery(currentSubjectId, currentChapterId);
-      const reply = await sendMessage([...messages, userMsg], getContextPacket());
-      addMessage({ role: "assistant", content: reply });
+      const response = await api.sendCopilotMessage([...messages, userMsg], getContextPacket());
+      addMessage({ role: "assistant", content: response.reply });
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Something went wrong.";

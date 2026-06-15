@@ -1,4 +1,5 @@
 import type { DashboardStats, MeResponse, MentionableUser, ProfileResponse } from "../types";
+import type { ChatMessage, ContextPacket } from "../types";
 import { useAuthStore } from "../store/useAuthStore";
 
 const BASE = import.meta.env.VITE_API_BASE_URL;
@@ -206,6 +207,11 @@ export const api = {
       },
       body: JSON.stringify({ text }),
     }),
+  sendCopilotMessage: (messages: ChatMessage[], context: ContextPacket) =>
+    authFetch("/api/notes/copilot-chat/", {
+      method: "POST",
+      body: JSON.stringify({ messages, context }),
+    }) as Promise<{ reply: string }>,
 
   getLeaderboard: () => authFetch("/api/leaderboard/"),
   getDashboardStats: (months = 6) =>
