@@ -11,11 +11,13 @@ BACKEND_DIR="${BACKEND_DIR:-$REPO_DIR/backend}"
 BACKEND_PORT="${BACKEND_PORT:-5000}"
 START_CMD="${START_CMD:-npm start}"
 PM2_PROCESS_NAME="${PM2_PROCESS_NAME:-backend}"
+TUNNEL_MODE="${TUNNEL_MODE:-quick}"
 TUNNEL_NAME="${TUNNEL_NAME:-pi-backend}"
 TUNNEL_HOSTNAME="${TUNNEL_HOSTNAME:-pi-backend.example.com}"
 CLOUDFLARED_URL="${CLOUDFLARED_URL:-https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64}"
 NGINX_CONFIG_PATH="${NGINX_CONFIG_PATH:-/etc/nginx/sites-available/backend}"
 CLOUDFLARED_SERVICE_PATH="${CLOUDFLARED_SERVICE_PATH:-/etc/systemd/system/cloudflared.service}"
+QUICK_TUNNEL_LOG_PATH="${QUICK_TUNNEL_LOG_PATH:-$TARGET_HOME/.cloudflared/quick-tunnel.log}"
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -24,7 +26,7 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 PM2_STARTUP_OUTPUT=""
-PUBLIC_TUNNEL_URL="https://${TUNNEL_HOSTNAME}"
+PUBLIC_TUNNEL_URL=""
 RESOLVED_START_CMD="$START_CMD"
 TUNNEL_ID=""
 
@@ -372,12 +374,75 @@ EOF
 configure_cloudflare_tunnel() {
   log_info "Configuring Cloudflare Tunnel..."
 
-  if [[ "$TUNNEL_HOSTNAME" == "pi-backend.example.com" ]]; then
-    log_warn "TUNNEL_HOSTNAME is still set to the placeholder value: ${TUNNEL_HOSTNAME}"
-    log_warn "Update it to a real Cloudflare-managed hostname before relying on the public URL."
+  run_as_target_user "mkdir -p '${TARGET_HOME}/.cloudflared'"
+
+  if [[ "$TUNNEL_MODE" == "quick" ]]; then
+    configure_quick_tunnel
+    return
   fi
 
-  run_as_target_user "mkdir -p '${TARGET_HOME}/.cloudflared'"
+  configure_named_tunnel
+}
+
+configure_quick_tunnel() {
+  log_warn "Using Cloudflare Quick Tunnel mode."
+  log_warn "This mode is free and does not require buying a domain."
+  log_warn "The tradeoff is that the public URL may change whenever the tunnel restarts."
+
+  run_as_root "mkdir -p '$(dirname "$QUICK_TUNNEL_LOG_PATH")'"
+  run_as_root "touch '$QUICK_TUNNEL_LOG_PATH'"
+  run_as_root "chown '${TARGET_USER}:${TARGET_USER}' '$QUICK_TUNNEL_LOG_PATH'"
+
+  run_as_root "cat > '$CLOUDFLARED_SERVICE_PATH' <<EOF
+[Unit]
+Description=Cloudflare Quick Tunnel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=${TARGET_USER}
+Environment=HOME=${TARGET_HOME}
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --url http://localhost:80
+StandardOutput=append:${QUICK_TUNNEL_LOG_PATH}
+StandardError=append:${QUICK_TUNNEL_LOG_PATH}
+Restart=always
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target
+EOF
+"
+
+  run_as_root "systemctl daemon-reload"
+  run_as_root "systemctl enable cloudflared"
+  run_as_root "systemctl restart cloudflared"
+
+  PUBLIC_TUNNEL_URL=""
+  local attempt
+  for attempt in {1..20}; do
+    PUBLIC_TUNNEL_URL="$(grep -Eo 'https://[-a-zA-Z0-9]+\.trycloudflare\.com' "$QUICK_TUNNEL_LOG_PATH" | tail -n 1 || true)"
+    if [[ -n "$PUBLIC_TUNNEL_URL" ]]; then
+      break
+    fi
+    sleep 2
+  done
+
+  if [[ -n "$PUBLIC_TUNNEL_URL" ]]; then
+    log_success "Quick Tunnel configured and enabled on boot."
+    log_success "Current public URL: ${PUBLIC_TUNNEL_URL}"
+  else
+    log_warn "Quick Tunnel service started, but the public URL was not captured yet."
+    log_warn "Check the current tunnel URL in: ${QUICK_TUNNEL_LOG_PATH}"
+  fi
+}
+
+configure_named_tunnel() {
+  if [[ "$TUNNEL_HOSTNAME" == "pi-backend.example.com" ]]; then
+    log_error "TUNNEL_MODE=domain requires a real Cloudflare-managed hostname."
+    log_error "Set TUNNEL_HOSTNAME to something like api.yourdomain.com and rerun."
+    exit 1
+  fi
 
   if [[ ! -f "${TARGET_HOME}/.cloudflared/cert.pem" ]]; then
     log_warn "Cloudflare login is required. A browser-based login flow will be started."
@@ -431,7 +496,8 @@ EOF
   run_as_root "systemctl daemon-reload"
   run_as_root "systemctl enable cloudflared"
   run_as_root "systemctl restart cloudflared"
-  log_success "Cloudflare Tunnel configured and enabled on boot."
+  PUBLIC_TUNNEL_URL="https://${TUNNEL_HOSTNAME}"
+  log_success "Named Cloudflare Tunnel configured and enabled on boot."
 }
 
 configure_firewall() {
@@ -452,11 +518,23 @@ print_summary() {
   printf ' Setup Complete\n'
   printf '%s\n' "============================================================"
   printf ' PM2 status:\n%s\n\n' "$pm2_status"
-  printf ' Cloudflare tunnel public URL:\n %s\n\n' "$PUBLIC_TUNNEL_URL"
+  if [[ -n "$PUBLIC_TUNNEL_URL" ]]; then
+    printf ' Cloudflare tunnel public URL:\n %s\n\n' "$PUBLIC_TUNNEL_URL"
+  else
+    printf ' Cloudflare tunnel public URL:\n Not captured automatically yet.\n'
+    printf ' Check: %s\n\n' "$QUICK_TUNNEL_LOG_PATH"
+  fi
   printf ' Reminders:\n'
-  printf ' - Set REACT_APP_API_URL or VITE_API_URL in Netlify to: %s\n' "$PUBLIC_TUNNEL_URL"
+  if [[ -n "$PUBLIC_TUNNEL_URL" ]]; then
+    printf ' - Set REACT_APP_API_URL or VITE_API_URL in Netlify to: %s\n' "$PUBLIC_TUNNEL_URL"
+  else
+    printf ' - Set REACT_APP_API_URL or VITE_API_URL in Netlify to the current tunnel URL from %s\n' "$QUICK_TUNNEL_LOG_PATH"
+  fi
   printf ' - Set backend CORS origin to your Netlify frontend URL.\n'
   printf ' - If PM2 printed a startup command earlier, run it once with sudo.\n'
+  if [[ "$TUNNEL_MODE" == "quick" ]]; then
+    printf ' - Quick Tunnel mode is free forever, but the URL may change after restarts.\n'
+  fi
   printf '%s\n' "============================================================"
 }
 

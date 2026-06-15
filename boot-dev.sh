@@ -13,11 +13,11 @@ POSTGRES_PID_FILE="$RUN_DIR/postgres.pid"
 BACKEND_PID_FILE="$RUN_DIR/backend.pid"
 FRONTEND_PID_FILE="$RUN_DIR/frontend.pid"
 
-POSTGRES_BIN_DIR="/usr/lib/postgresql/16/bin"
-PG_CTL="$POSTGRES_BIN_DIR/pg_ctl"
-INITDB="$POSTGRES_BIN_DIR/initdb"
-PSQL="$POSTGRES_BIN_DIR/psql"
-CREATEDB="$POSTGRES_BIN_DIR/createdb"
+POSTGRES_BIN_DIR="${POSTGRES_BIN_DIR:-}"
+PG_CTL=""
+INITDB=""
+PSQL=""
+CREATEDB=""
 
 POSTGRES_HOST="127.0.0.1"
 POSTGRES_PORT="5433"
@@ -36,6 +36,48 @@ log() {
 fail() {
   printf '[boot-dev] Error: %s\n' "$1" >&2
   exit 1
+}
+
+set_postgres_binaries_from_dir() {
+  local bin_dir="$1"
+  [[ -n "$bin_dir" ]] || return 1
+  [[ -x "$bin_dir/pg_ctl" ]] || return 1
+  [[ -x "$bin_dir/initdb" ]] || return 1
+  [[ -x "$bin_dir/psql" ]] || return 1
+  [[ -x "$bin_dir/createdb" ]] || return 1
+
+  POSTGRES_BIN_DIR="$bin_dir"
+  PG_CTL="$bin_dir/pg_ctl"
+  INITDB="$bin_dir/initdb"
+  PSQL="$bin_dir/psql"
+  CREATEDB="$bin_dir/createdb"
+  return 0
+}
+
+resolve_postgres_binaries() {
+  if [[ -n "$POSTGRES_BIN_DIR" ]] && set_postgres_binaries_from_dir "$POSTGRES_BIN_DIR"; then
+    log "Using PostgreSQL binaries from POSTGRES_BIN_DIR=$POSTGRES_BIN_DIR"
+    return 0
+  fi
+
+  if command -v pg_config >/dev/null 2>&1; then
+    local pg_bindir
+    pg_bindir="$(pg_config --bindir 2>/dev/null || true)"
+    if set_postgres_binaries_from_dir "$pg_bindir"; then
+      log "Using PostgreSQL binaries from pg_config: $POSTGRES_BIN_DIR"
+      return 0
+    fi
+  fi
+
+  local candidate
+  for candidate in /usr/lib/postgresql/*/bin; do
+    if set_postgres_binaries_from_dir "$candidate"; then
+      log "Using PostgreSQL binaries from discovered path: $POSTGRES_BIN_DIR"
+      return 0
+    fi
+  done
+
+  fail "PostgreSQL server binaries were not found. Install PostgreSQL server or set POSTGRES_BIN_DIR to the correct bin directory."
 }
 
 kill_pid_from_file() {
@@ -209,8 +251,7 @@ wait_for_http() {
 main() {
   command -v curl >/dev/null 2>&1 || fail "curl is required"
   command -v npm >/dev/null 2>&1 || fail "npm is required"
-  [[ -x "$PG_CTL" ]] || fail "pg_ctl was not found at $PG_CTL"
-  [[ -x "$PSQL" ]] || fail "psql was not found at $PSQL"
+  resolve_postgres_binaries
   [[ -x "$ROOT_DIR/backend/venv/bin/python" ]] || fail "backend virtualenv is missing"
 
   stop_previous_instances

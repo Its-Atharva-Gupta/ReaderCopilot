@@ -90,7 +90,7 @@ What it does:
 - stops previous backend, frontend, and repo-local Postgres processes
 - starts PostgreSQL 16 using `.postgres-data/`
 - creates the `studynest` database if needed
-- runs Django migrations
+- runs Django migration
 - runs `manage.py seed_taxonomy`
 - starts Django on `127.0.0.1:8000`
 - starts Vite on `127.0.0.1:5173`
